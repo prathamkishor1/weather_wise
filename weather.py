@@ -1,3 +1,4 @@
+import os
 import sys
 import requests
 from PyQt5.QtWidgets import (QApplication, QWidget, QLabel,
@@ -106,19 +107,22 @@ class WeatherApp(QWidget):
         self.get_weather_button.clicked.connect(self.get_weather)
 
     def get_weather(self):
-        api_key = "f1d576dfcde4ae917844dda7001dab4e"
+        api_key = os.getenv("OPENWEATHER_API_KEY", "").strip()
+        if not api_key:
+            self.display_error("Set OPENWEATHER_API_KEY and restart the app.")
+            return
         city = self.city_input.text()
-        url = f"https://api.openweathermap.org/data/2.5/weather?q={city}&appid={api_key}"
+        url = "https://api.openweathermap.org/data/2.5/weather"
 
         try:
-            response = requests.get(url)
+            response = requests.get(url, params={"q": city, "appid": api_key}, timeout=10)
             response.raise_for_status()
             data = response.json()
 
             if data["cod"] == 200:
                 self.display_weather(data)
 
-        except requests.exceptions.HTTPError as http_error:
+        except requests.exceptions.HTTPError:
             match response.status_code:
                 case 400:
                     self.display_error("Bad request:\nCheck your input.")
@@ -127,13 +131,13 @@ class WeatherApp(QWidget):
                 case 404:
                     self.display_error("City not found.")
                 case _:
-                    self.display_error(f"HTTP Error:\n{http_error}")
+                    self.display_error(f"Weather service error (HTTP {response.status_code}).")
         except requests.exceptions.ConnectionError:
             self.display_error("Connection Error.\nCheck internet.")
         except requests.exceptions.Timeout:
             self.display_error("Request timed out.")
-        except requests.exceptions.RequestException as req_error:
-            self.display_error(f"Error:\n{req_error}")
+        except requests.exceptions.RequestException:
+            self.display_error("Unable to retrieve weather. Please try again.")
 
     def display_error(self, message):
         self.temperature_label.setText("")
